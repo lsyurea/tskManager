@@ -12,7 +12,7 @@
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.3.1",
     "@fortawesome/react-fontawesome": "^3.5.0",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "bootstrap": "^5.3.9",
     "date-fns": "^4.4.0",
     "dotenv": "^18.0.10",
