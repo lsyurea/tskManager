@@ -43,7 +43,7 @@
   "overrides": {
     "brace-expansion@^1.1.7": "^1.1.22",
     "flatted": "^3.6.1",
-    "glob": "^15.0.8",
+    "glob": "^15.0.14",
     "minimatch@^3.0.4": "^3.1.5",
     "minimatch": "^11.0.31"
   }
