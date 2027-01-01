@@ -1,62 +1,134 @@
 import './SearchDetails.css'
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { addModule, fetchNUSModule, deleteModule } from '../../services/apiService';
 import PropTypes from 'prop-types';
 
-
-// Function to fetch all modules
-
-function SearchDetails( {result, setModuleDetails, toAdd} ) {
+function SearchDetails({ result, setModuleDetails, toAdd }) {
     const [info, setInfo] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+    const [retryCount, setRetryCount] = useState(0);
     const navigate = useNavigate();
 
+    const moduleCode = result?.moduleCode;
 
-    if (!info) {
-        fetchNUSModule(result.moduleCode).then((info) => {
-            setInfo(info)
-        })
-    }
-      
+    useEffect(() => {
+        let isCancelled = false;
+
+        const loadModuleDetails = async () => {
+            if (!moduleCode) {
+                setInfo(null);
+                setError('Unable to load module details: missing module code.');
+                setLoading(false);
+                return;
+            }
+
+            setLoading(true);
+            setError(null);
+            setInfo(null);
+
+            try {
+                const fetchedInfo = await fetchNUSModule(moduleCode);
+                if (isCancelled) return;
+
+                if (fetchedInfo && typeof fetchedInfo === 'object' && !Array.isArray(fetchedInfo)) {
+                    setInfo(fetchedInfo);
+                } else {
+                    setInfo(null);
+                    setError(`Failed to load details for ${moduleCode}. Please try again.`);
+                }
+            } catch {
+                if (isCancelled) return;
+                setInfo(null);
+                setError(`Failed to load details for ${moduleCode}. Please try again.`);
+            } finally {
+                if (!isCancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        loadModuleDetails();
+
+        return () => {
+            isCancelled = true;
+        };
+    }, [moduleCode, retryCount]);
+
     const handleBack = () => {
-       setModuleDetails(null);
+        setModuleDetails(null);
     }
 
-    const handleAdd = async(e) => {
+    const handleRetry = (e) => {
+        e.stopPropagation();
+        setRetryCount((count) => count + 1);
+    }
+
+    const handleAdd = async (e) => {
         e.preventDefault();
+        e.stopPropagation();
         if (sessionStorage.getItem('token') === null) {
             alert('Please login to add module to your list!')
             navigate('/login')
         } else {
-            
-            // // directly change the state of the module list
-            // const modules = JSON.parse(sessionStorage.getItem('modules'));
-            // sessionStorage.setItem('modules', JSON.stringify([...modules, result.moduleCode]));
-            // // Navigate to user's list
-            
             // add module to user's list
             addModule(result.moduleCode)
             navigate('/module')
-
-            
         }
     }
 
-    const handleDelete = async(e) => {
+    const handleDelete = async (e) => {
         e.preventDefault();
-        
-        // // directly change the state of the module list
-        // const modules = JSON.parse(sessionStorage.getItem('modules'));
-        // sessionStorage.setItem('modules', JSON.stringify(modules.filter((module) => module !== result.moduleCode)));
-        
+        e.stopPropagation();
+
         // delete module
         deleteModule(result.moduleCode)
         navigate('/module')
     }
 
-    return (info && 
+    const displayTitle = result?.title || info?.title;
+    const headerText = displayTitle ? `${moduleCode} : ${displayTitle}` : moduleCode;
+
+    if (loading) {
+        return (
+            <div className="search-result search-details-state">
+                {headerText && <div className="des module">{headerText}</div>}
+                <div className="search-details-status" role="status" aria-live="polite">
+                    <span className="search-details-spinner" aria-hidden="true" />
+                    <p>Loading module details...</p>
+                </div>
+                <div className="search-details-actions">
+                    <button type="button" className="search-details-back-btn" onClick={handleBack}>
+                        Back
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    if (error || !info) {
+        return (
+            <div className="search-result search-details-state">
+                {headerText && <div className="des module">{headerText}</div>}
+                <div className="search-details-error" role="alert">
+                    <p>{error || `Failed to load details for ${moduleCode}. Please try again.`}</p>
+                    <div className="search-details-actions">
+                        <button type="button" className="search-details-retry-btn" onClick={handleRetry}>
+                            Retry
+                        </button>
+                        <button type="button" className="search-details-back-btn" onClick={handleBack}>
+                            Back
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
         <div onClick={handleBack} className="search-result">
-            <div className="des module">{result.moduleCode} : {result.title}</div>
+            <div className="des module">{headerText}</div>
 
             <div className='des'>
                 <h3>Description:</h3>
@@ -68,15 +140,15 @@ function SearchDetails( {result, setModuleDetails, toAdd} ) {
             </div>
             <div className='des'>
                 <h3>Available in:</h3>
-                {info.semesterData && info.semesterData.map((semester, index) => (
-                    <div key={index}>Semester {semester.semester}</div>
+                {Array.isArray(info.semesterData) && info.semesterData.map((semester, index) => (
+                    <div key={semester.semester ?? index}>Semester {semester.semester}</div>
                 ))}
             </div>
             <div className='des'>
                 <h3>Number of Modular Credit: </h3>
                 <div className="mc">{info.moduleCredit} MCs</div>
             </div>
-            {info.workload && <div className='des'>
+            {Array.isArray(info.workload) && <div className='des'>
                 <h3>Workload per week: </h3>
                 <div>Lectures: {info.workload[0]}h</div>
                 <div>Tutorials: {info.workload[1]}h</div>
@@ -86,8 +158,8 @@ function SearchDetails( {result, setModuleDetails, toAdd} ) {
             </div>}
             <div className='des'>
                 <h3>Finals Exam Dates: </h3>
-                {info.semesterData && info.semesterData.map((semester, index) => (
-                    <div key={index}>For Semester {semester.semester}: {new Date(semester.examDate).toDateString()}</div>
+                {Array.isArray(info.semesterData) && info.semesterData.map((semester, index) => (
+                    <div key={semester.semester ?? index}>For Semester {semester.semester}: {new Date(semester.examDate).toDateString()}</div>
                 ))}
             </div>
             <div className='des'>
@@ -99,11 +171,9 @@ function SearchDetails( {result, setModuleDetails, toAdd} ) {
                 <div className="preclusion">{info.preclusion}</div>
             </div>
 
-            {toAdd && <button onClick={handleAdd} className='des'>Add to profile</button>}
-            {!toAdd && <button onClick={handleDelete} className='des'>Delete from profile</button>}
-          
+            {toAdd && <button type="button" onClick={handleAdd} className='des'>Add to profile</button>}
+            {!toAdd && <button type="button" onClick={handleDelete} className='des'>Delete from profile</button>}
         </div>
-
     )
 }
 
