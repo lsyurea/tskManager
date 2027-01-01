@@ -27,3 +27,13 @@
     max-height: 20rem;
     overflow-y: auto;
 }
+
+.todo-error {
+    color: #b00020;
+    background-color: rgba(255, 255, 255, 0.85);
+    border: 1px solid #b00020;
+    border-radius: 5px;
+    padding: 0.5rem 0.75rem;
+    margin: 0.5rem 0;
+    font-size: 0.9rem;
+}
