@@ -252,29 +252,39 @@ currentYear = new Date().getMonth() < 6 ? currentYear - 1 : currentYear; // if m
 const stringYear = `${currentYear}-${currentYear + 1}`;
 
 export const fetchNUSModule = async (moduleCode) => {
+    if (!moduleCode) {
+        return null;
+    }
+
     try {
-        const response = await fetch(`${apiUrl}${stringYear}/modules/${moduleCode}.json`);
+        const response = await fetch(`${apiUrl}${stringYear}/modules/${encodeURIComponent(moduleCode)}.json`);
         if (!response.ok) {
             throw new Error('Network response was not ok.');
         }
-        const modules = await response.json();
-        return modules;
+        const moduleInfo = await response.json();
+        if (!moduleInfo || typeof moduleInfo !== 'object' || Array.isArray(moduleInfo)) {
+            throw new Error('Invalid module details response.');
+        }
+        return moduleInfo;
     } catch (error) {
-        console.error('Error fetching modules:', error);
+        console.error('Error fetching module details:', error);
         return null;
     }
 }
 
-export const fetchAllNUSModules = async() => {
+export const fetchAllNUSModules = async () => {
     try {
         const response = await fetch(`${apiUrl}${stringYear}/moduleList.json`);
         if (!response.ok) {
             throw new Error('Network response was not ok.');
         }
         const modules = await response.json();
+        if (!Array.isArray(modules)) {
+            throw new Error('Invalid module list response.');
+        }
         return modules;
     } catch (error) {
         console.error('Error fetching modules:', error);
         return null;
     }
-  }
+}
