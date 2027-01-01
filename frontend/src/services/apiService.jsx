@@ -3,9 +3,26 @@ import { TodoStorageUpdate, ModuleStorageUpdate, CalendarStorageUpdate } from ".
 
 // set todolist api
 // fetch based on user id
-const user = () => sessionStorage.getItem('token') 
-                    ? JSON.parse(sessionStorage.getItem('token')).user
-                    : null;
+const user = () => {
+    const token = sessionStorage.getItem('token');
+    if (!token) return null;
+    try {
+        return JSON.parse(token)?.user ?? null;
+    } catch {
+        return null;
+    }
+};
+
+const readCachedTodos = () => {
+    const raw = sessionStorage.getItem('todos');
+    if (!raw) return [];
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+};
 
 // make use of session storage to optimise performance
 export const fetchTodo = async () => {
@@ -13,73 +30,118 @@ export const fetchTodo = async () => {
     if (!sessionStorage.getItem('todos')) {
         await TodoStorageUpdate();
     }
-    let res = sessionStorage.getItem('todos');
-    res = JSON.parse(res);
-    return res;
+    return readCachedTodos();
 }
 
 // delete
 export const deleteTodo = async (id) => {
-    if (!user()) return
-    const { error } = await supabase
-    .from('todos')
-    .delete()
-    .match({ id: id })
-    sessionStorage.setItem('todos', JSON.stringify(JSON.parse(sessionStorage.getItem('todos')).filter((todo) => todo.id !== id)));
+    if (!user() || id == null) {
+        return { error: new Error('Unable to delete todo without a valid id') };
+    }
+    try {
+        const { error } = await supabase
+            .from('todos')
+            .delete()
+            .match({ id });
 
-    if (error) {
-        console.log(error)
-    } 
+        if (error) {
+            console.log(error);
+            return { error };
+        }
+
+        const cached = readCachedTodos().filter((todo) => todo.id !== id);
+        sessionStorage.setItem('todos', JSON.stringify(cached));
+        return { error: null };
+    } catch (error) {
+        console.log(error);
+        return { error };
+    }
 }
 
 // delete all
 export const deleteAllTodo = async () => {
-    if (!user()) return
-    sessionStorage.setItem('todos', JSON.stringify([]));
-    const { error } = await supabase
-    .from('todos')
-    .delete()
-    .match({ user_id: user().id })
+    const currentUser = user();
+    if (!currentUser) {
+        return { error: new Error('User not logged in') };
+    }
+    try {
+        const { error } = await supabase
+            .from('todos')
+            .delete()
+            .match({ user_id: currentUser.id });
 
-    if (error) {
-        console.log(error)
+        if (error) {
+            console.log(error);
+            return { error };
+        }
+
+        sessionStorage.setItem('todos', JSON.stringify([]));
+        return { error: null };
+    } catch (error) {
+        console.log(error);
+        return { error };
     }
 }
 
 // create
 export const addTodo = async (newTodo) => {
-    if (!user()) {console.log('User not login'); return;}
+    const currentUser = user();
+    if (!currentUser) {
+        console.log('User not login');
+        return { data: null, error: new Error('User not logged in') };
+    }
 
     // if newTodo is empty, don't add it
-    if (newTodo.trim() === '') return;
-    // add newTodo to database
-    const val = { user_id: user().id, task: newTodo }
-    sessionStorage.setItem('todos', JSON.stringify([val, ...JSON.parse(sessionStorage.getItem('todos'))]));
+    if (newTodo.trim() === '') return { data: null, error: null };
 
-    const { error } = await supabase
-    .from('todos')
-    .insert(val)
+    // add newTodo to database and return the inserted row with its real id
+    const val = { user_id: currentUser.id, task: newTodo };
+    try {
+        const { data, error } = await supabase
+            .from('todos')
+            .insert(val)
+            .select()
+            .single();
 
-    if (error) {
-        console.log(error)
-    } 
+        if (error || !data || data.id == null) {
+            const resolvedError = error || new Error('Failed to create todo');
+            console.log(resolvedError);
+            return { data: null, error: resolvedError };
+        }
+
+        const cached = readCachedTodos().filter((todo) => todo.id !== data.id);
+        sessionStorage.setItem('todos', JSON.stringify([data, ...cached]));
+        return { data, error: null };
+    } catch (error) {
+        console.log(error);
+        return { data: null, error };
+    }
 }
 
 // update
 export const updateTodo = async (id, task) => {
-    if (!user()) return
-    const prevVal = JSON.parse(sessionStorage.getItem('todos'));
-    const curVal = prevVal.map((val) => {
-        if (val.id === id) {
-            val.task = task;
+    if (!user() || id == null) {
+        return { error: new Error('Unable to update todo without a valid id') };
+    }
+    try {
+        const { error } = await supabase
+            .from('todos')
+            .update({ task })
+            .match({ id });
+
+        if (error) {
+            console.log(error);
+            return { error };
         }
-        return val;
-    });
-    sessionStorage.setItem('todos', JSON.stringify(curVal));
-    
-    const { error } = await supabase.from('todos').update({ task: task }).match({ 'id': id })
-    if (error) {
-        console.log(error)
+
+        const curVal = readCachedTodos().map((val) => (
+            val.id === id ? { ...val, task } : val
+        ));
+        sessionStorage.setItem('todos', JSON.stringify(curVal));
+        return { error: null };
+    } catch (error) {
+        console.log(error);
+        return { error };
     }
 }
 

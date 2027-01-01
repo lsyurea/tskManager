@@ -9,8 +9,17 @@
     padding: 1rem;
 }
 
+.todo--pending {
+    opacity: 0.7;
+}
+
 .buttons button{
     margin-left: 1rem;
+}
+
+.buttons button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
 }
 
 .buttons {
